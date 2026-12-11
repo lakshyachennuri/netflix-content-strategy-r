@@ -1,0 +1,212 @@
+---
+title: "Analyzing Netflix Content Strategy"
+author: "Lakshya Chennuri"
+format: 
+  pdf:
+    include-in-header:
+      text: |
+        \usepackage{ragged2e}
+        \justifying
+editor: visual
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+# 1.0 Introduction (and Data Overview)
+
+The rapid growth of streaming platforms has fundamentally transformed how media is produced, distributed, and consumed. Among these platforms, Netflix stands as one of the most influential players in the game, with a global presence and a vast catalog of content spanning multiple genres and formats. Understanding how Netflix curates and expands its content library provides insight into broader trends in digital media, audience preferences, and platform-driven decision making.
+
+This project analyzes the **Netflix Titles Dataset**, a publicly available dataset obtained from Kaggle (available at: <https://www.kaggle.com/datasets/rahulvyasm/netflix-movies-and-tv-shows>). The dataset contains information on approximately 8,800 movies and television shows available on Netflix, including attributes such as content type, genre classification, country of origin, release year, date added to the platform, and duration. The size and diversity of this dataset make it well suited for exploratory data analysis and statistical modeling.
+
+The primary objective of this analysis is to investigate how Netflix's content strategy has evolved over time and to identify patterns in content distribution. Specifically, this project seeks to answer the following questions:
+
+-   What is the distribution of content types (movies vs. television shows)?
+
+-   How has the volume of content added to Netflix changed over time?
+
+-   Which genres and countries are most represented in the dataset?
+
+-   Are there observable relationships between content characteristics?
+
+To address these questions, both graphical and numerical summaries are used to explore categorical and quantitative variables. These analyses are highly relevant to several stakeholders. For Netflix executives and content acquisition teams, understanding trends in genre popularity, content duration, and regional production can inform strategic decisions regarding future investments. Competing streaming platforms may use similar analyses to benchmark their own content strategies. Additionally, investors and media analysts can gain insight into how Netflix adapts to changing consumer demands and global markets.
+
+# 2.0 Import, Clean, and Glimpse Data
+
+## 2.1 Import/Glimpse Data
+
+```{r}
+# Import the packages needed for the project
+library(tidyverse)
+library(lubridate)
+
+# Read in the dataset file and save for use
+netflix <- read.csv("~/Downloads/netflix_titles.csv")
+
+# Glimpse the data to familiarize structure
+glimpse(netflix)
+
+# Get more summary statistics for the data
+summary(netflix$release_year)
+
+# Clean data to make it easier to interpet
+netflix <- netflix %>%
+  mutate(
+    date_added = mdy(date_added),
+    year_added = year(date_added),
+    duration_num = as.numeric(str_extract(duration, "\\d+"))
+  )
+
+# Summary stats of cleaned duration variable
+summary(netflix$duration_num)
+```
+
+# 3.0 Exploratory Data Analysis (EDA)
+
+## 3.1 Content Growth Over Time
+
+**Analysis:** The number of titles added to Netflix increases significantly over time, particularly after 2015. This rapid growth suggests a strategic expansion of Netflix’s content library, likely driven by increased competition in the streaming industry and a shift toward original content production. For stakeholders, this highlights Netflix’s aggressive scaling strategy to capture and retain global audiences.
+
+```{r}
+# Count the number of titles added each year to analyze growth trends over time
+netflix %>%
+  count(year_added) %>%
+  ggplot(aes(x = year_added, y = n)) +
+  geom_line() +
+  labs(title = "Netflix Content Added Over Time",
+       x = "Year",
+       y = "Number of Titles")
+```
+
+## 3.2 Distribution of Movies vs. TV Shows
+
+**Analysis:** The dataset shows that movies make up a significantly larger portion of Netflix’s catalog compared to TV shows. However, the presence of a substantial number of TV shows indicates a diversified content strategy. This balance suggests that while movies remain dominant, Netflix continues to invest in episodic content to increase user engagement and retention.
+
+```{r}
+# Visualize the distribution of content types to compare movies and TV shows
+ggplot(netflix, aes(x = type)) +
+  geom_bar() +
+  labs(
+  title = "Distribution of Movies vs TV Shows",
+  x = "Content Type",
+  y = "Count"
+)
+```
+
+## 3.3 Top Genres
+
+**Analysis:** A small number of genres dominate the dataset, with categories such as dramas, comedies, and international content appearing most frequently. This indicates that Netflix prioritizes widely appealing genres while also investing in globally diverse content. For stakeholders, this suggests a strategy focused on maximizing audience reach across different regions and preferences.
+
+```{r}
+# Separate multiple genres and count their frequency to identify dominant categories
+netflix %>%
+  separate_rows(listed_in, sep = ", ") %>%
+  count(listed_in, sort = TRUE) %>%
+  slice_head(n = 10) %>%
+  ggplot(aes(x = reorder(listed_in, n), y = n)) +
+  geom_col() +
+  coord_flip() +
+  labs(
+  title = "Top 10 Genres",
+  x = "Genre",
+  y = "Count"
+)
+```
+
+## 3.4 Duration by Content Type
+
+**Analysis:** The boxplot reveals clear differences in duration between movies and TV shows. Movies tend to cluster around typical feature-length runtimes, while TV shows exhibit more variability due to differences in seasons and episode structures. This distinction reinforces the structural differences between content types and highlights how Netflix caters to both short-form and long-form viewing preferences.
+
+```{r}
+# Compare duration distributions between movies and TV shows using a boxplot
+ggplot(netflix, aes(x = type, y = duration_num)) +
+  geom_boxplot() +
+  labs(title = "Duration by Content Type")
+```
+
+## 3.5 Linear Regression (Type + Year)
+
+**Analysis:** The regression results show that both content type and release year are statistically significant predictors of duration. The negative coefficient for TV shows indicates that, on average, TV shows have shorter unit durations compared to movies. Additionally, the negative relationship with release year suggests a slight trend toward shorter content in more recent years. The high R-squared value (0.792) indicates that the model explains a substantial portion of the variation in duration, making it a strong fit for the data.
+
+```{r}
+# Fit a linear regression model to examine how duration 
+# is influenced by content type and release year
+model <- lm(duration_num ~ type + release_year, data = netflix)
+summary(model)
+```
+
+## 3.6 Linear Regression (Duration vs. Release by Content Type)
+
+**Analysis:** This visualization supports the regression findings by illustrating the relationship between release year and duration for both movies and TV shows. The regression lines indicate a slight downward trend in duration over time, consistent with the negative coefficient observed in the model. Additionally, the clear separation between the two lines reinforces that TV shows generally have shorter unit duration than movies. This visual representation makes the statistical results more interpretable and highlights trends in content evolution.
+
+```{r}
+# Convert type to factor (important for modeling)
+netflix$type <- as.factor(netflix$type)
+
+# Fit multiple regression model
+model2 <- lm(duration_num ~ type + release_year, data = netflix)
+
+# Show results
+summary(model2)
+
+# Scatter plot with regression line
+ggplot(netflix, aes(x = release_year, y = duration_num)) +
+  geom_point(alpha = 0.3) +  
+  geom_smooth(method = "lm", se = TRUE) +  
+  labs(
+    title = "Relationship Between Release Year and Duration",
+    x = "Release Year",
+    y = "Duration (minutes or seasons)"
+  )
+```
+
+## 3.7 Linear Regression (Genre Model)
+
+**Analysis:** This extended model incorporates genre as a predictor, allowing for a more detailed understanding of how content characteristics influence duration. The results show that several genres, such as documentaries and stand-up comedy, have statistically significant effects on duration. However, many genre variables are not significant, and one category is excluded due to multicollinearity (singularity). This suggests that while genre contributes to explaining variation in duration, its effects are complex and not uniform across categories. Despite this, the model achieves a high R-squared value (0.851), indicating strong overall explanatory power.
+
+```{r}
+# Fit a regression model including genre to explore how 
+# content categories influence duration
+
+# Create a simplified genre variable (first listed genre only)
+netflix$main_genre <- str_split(netflix$listed_in, ", ") %>%
+  sapply(function(x) x[1])
+
+# Convert to factor
+netflix$main_genre <- as.factor(netflix$main_genre)
+
+# Fit model with genre
+model3 <- lm(duration_num ~ type + main_genre, data = netflix)
+
+summary(model3)
+
+# Regression lines split by content type
+ggplot(netflix, aes(x = release_year, y = duration_num, color = type)) +
+  geom_point(alpha = 0.3) +
+  geom_smooth(method = "lm", se = TRUE) +  # separate regression lines
+  labs(
+    title = "Duration Trends by Content Type",
+    x = "Release Year",
+    y = "Duration",
+    color = "Content Type"
+  )
+```
+
+# 4.0 Conclusion and Final Discussion
+
+The analysis of the Netflix Titles Dataset provides several insights into how Netflix has developed its content strategy over time. Overall, the results show clear evidence of platform expansion, shifts in content composition, and evolving patterns in content characteristics.\
+\
+One of the most prominent findings is the rapid increase in the number of titles added after approximately 2015. This reflects a period of significant growth for Netflix, likely driven by increased competition in the streaming industry and the platform’s investment in original content. The upward trend suggests a strategic effort to expand the content library in order to attract and retain a global audience.\
+\
+In terms of content composition, movies make up a larger proportion of the dataset compared to TV shows. However, TV shows still represent a substantial share of the catalog, indicating that Netflix does not rely exclusively on one format. Instead, the platform appears to balance both short-form (movies) and long-form (TV series) content to meet different viewing preferences and engagement patterns.\
+\
+Genre analysis further shows that a relatively small number of genres dominate the platform, particularly dramas, comedies, and international content. This suggests that Netflix prioritizes broadly appealing genres while also investing in globally diverse content. The presence of strong international representation highlights Netflix’s strategy to expand beyond U.S.-centric media and adapt to global markets.\
+\
+The regression analyses provide additional insight into how content characteristics relate to duration. Both content type and release year are significant predictors of duration, with TV shows generally having shorter unit duration than movies. Additionally, there is a slight negative relationship between release year and duration, suggesting that more recent content tends to be shorter on average. This may reflect changing viewer preferences toward shorter and more accessible content.\
+\
+The extended genre based regression model shows that while some genres significantly influence duration, the effects are not consistent across all categories. This indicates that genre alone does not fully determine content length, and that other structural factors (such as format and production type) also play important roles. Despite this complexity, the model explains a substantial proportion of variation in duration, indicating strong overall explanatory power.
+
+An important ethical consideration in this analysis involves how content data is interpreted and used to inform decision making. While patterns in genre popularity, duration, and content origin can guide strategic investments, there is a risk that over reliance on data driven trends may reinforce existing biases and limit diversity in content production. For example, prioritizing historically popular genres or regions could marginalize underrepresented voices and reduce opportunities for emerging creators. Additionally, the dataset reflects only available titles and does not capture viewer engagement, cultural impact, or qualitative aspects of storytelling, which are equally important but harder to quantify. As a result, decisions based solely on this type of data may overlook the broader social and cultural value of media. Responsible use of such analyses requires balancing quantitative insights with a commitment to inclusivity, representation, and creative diversity.\
+\
+Overall, this analysis highlights Netflix’s evolving strategy of rapid expansion, diversified content offerings, and adaptation to changing viewer behavior. These findings are valuable for understanding how streaming platforms respond to market competition and shifting global consumption patterns. They also demonstrate how data analysis can be used to uncover meaningful trends in digital media platforms.
